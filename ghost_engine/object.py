@@ -23,7 +23,7 @@ class GameObject(EngineType):
     @overload
     def __init__(self, name: str, material:Material, transform: Transform, *behaviors): ...
 
-    def __init__(self, name: str, material:Material, transform: Transform = Transform(), *behaviors, tag: str = ""):
+    def __init__(self, name: str, material:Material, transform: Transform = None, *behaviors, tag: str = ""):
         self.name = name
         self.static = False
         self.tag = ""
@@ -31,6 +31,8 @@ class GameObject(EngineType):
         self.mat = material
         self.behaviors : list[Behavior] = []
 
+        if transform is None:
+            transform = Transform()
         transform.gameobject = self
 
         self.children: list[GameObject] = []
