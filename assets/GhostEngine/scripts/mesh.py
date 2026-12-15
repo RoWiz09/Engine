@@ -26,7 +26,6 @@ class Mesh(Behavior, RenderBehavior):
         super().__init__(gameobject)
 
         self.submeshes: dict[MeshBuilder.Mesh, Material] = {}
-        self.mesh_provider.add_change_listener(self.load_mesh)
         type(self).mesh_provider.add_listener(self, self.mesh_provider_listener)
 
     def mesh_provider_listener(self, last):
