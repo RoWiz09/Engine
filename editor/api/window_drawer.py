@@ -111,11 +111,8 @@ class WindowDrawer:
         for window in self.floating_windows.copy():
             window.draw(editor)
 
-            if self.focused_window and self.focused_window.focused_elem and not issubclass(window.__class__, Popup):
-                continue
-
             if window.rect.collide_point(glm.vec2(*editor.input_handler.mouse_pos)):
-                self.set_focus(focused)
+                self.set_focus(window)
 
     def handle_input(self, key_codes: type[KeyCodes], mouse_buttons: type[MouseButtons], input_handler: Input):
         mouse_pos = glm.vec2(input_handler.mouse_pos)

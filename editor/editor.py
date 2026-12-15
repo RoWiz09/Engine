@@ -4,8 +4,6 @@ from pathlib import Path
 
 import glfw
 import os, OpenGL.GL as gl
-
-import importlib
 import json
 
 if __name__ == "__main__":
@@ -21,6 +19,8 @@ if __name__ == "__main__":
 
     from api.build import build_game
     from core import global_vars
+
+    from api.behaviors import BehaviorHandler
 
 glfw_initalized = False
 
@@ -159,16 +159,17 @@ class Window:
         self.__task_scheduler__ = TaskScheduler()
 
         self.current_cursor = global_vars.current_cursor_type
+        BehaviorHandler()
 
     def setup_root_menu_bar(self):
         menu_bar = self.drawer.top_bar
         menu_bar.add_menu("File")
 
         menu_bar.add_to_menu("File", Button(None, 100, 15, "Save", self.save))
-        menu_bar.add_to_menu("File", HorizontalLine(None, width=100))
-        menu_bar.add_to_menu("File", Button(None, 100, 15, "Build", build_game))
-        menu_bar.add_to_menu("File", HorizontalLine(None, width=100))
+        menu_bar.add_to_menu("File", Button(None, 100, 15, "Open", self.save))
         menu_bar.add_to_menu("File", Button(None, 100, 15, "Close", None))
+        menu_bar.add_to_menu("File", HorizontalLine(None, width=100, height=4))
+        menu_bar.add_to_menu("File", Button(None, 100, 15, "Build", build_game))
 
         menu_bar.add_menu("Window")
 
@@ -243,6 +244,8 @@ class Window:
 
     def render_scene(self, frame_buffer = None, update_scene = False):
         frame_buffer = frame_buffer if frame_buffer else self.scene_framebuffer
+        self.scene_manager.on_frame_start()
+
         gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, frame_buffer)
         gl.glEnable(gl.GL_DEPTH_TEST)
 
@@ -261,11 +264,10 @@ class Window:
         if frame_buffer != 0:
             gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, 0)
         gl.glDisable(gl.GL_DEPTH_TEST)
+        self.scene_manager.on_frame_end()
 
     def update(self):
         global_vars.current_cursor_type = glfw.ARROW_CURSOR
-        if glfw.get_window_attrib(self.window, glfw.ICONIFIED) != 0:
-            return
         
         cur_time = glfw.get_time()
         dt = cur_time - self.last_time
@@ -310,7 +312,7 @@ class Window:
     def terminate(self):
         glfw.terminate()
 
-    def save(self):
+    def save(self, _):
         scene_manager = self.scene_manager
         
         scene_path = scene_manager.scenes[scene_manager.cur_scene]

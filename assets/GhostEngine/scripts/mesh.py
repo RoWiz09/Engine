@@ -1,8 +1,7 @@
 from __future__ import annotations
 from ghost_engine.scripting.behavior import Behavior, RenderBehavior, EditorField, RegisterEditorButton
 
-from ghost_engine.datatypes.model_type import Model
-from ghost_engine.core.model_loader import ModelLoader
+from .mesh_provider import MeshProvider
 from ghost_engine.mesh_builder import MeshBuilder
 
 from ghost_engine.core.packer import Pack
@@ -21,32 +20,30 @@ class Mesh(Behavior, RenderBehavior):
 
     # Class-level registry for shared mesh data
     _mesh_registry = {}
-
-    mesh_path = EditorField(Model, Model.empty())
-
-    run_in_editor = True
+    mesh_provider = EditorField(MeshProvider)
 
     def __init__(self, gameobject):
         super().__init__(gameobject)
 
         self.submeshes: dict[MeshBuilder.Mesh, Material] = {}
+        self.mesh_provider.add_change_listener(self.load_mesh)
+        type(self).mesh_provider.add_listener(self, self.mesh_provider_listener)
 
-    def load(self):
-        self.mesh_path = Model(self.mesh_path)
-        for mesh in ModelLoader.load_obj(self.mesh_path.get_value()):
-            self.submeshes[mesh] = Material.DEFAULT
+    def mesh_provider_listener(self, last):
+        if self.mesh_provider is None:
+            self.submeshes = {}
+            return
 
-    
-    @RegisterEditorButton
-    def refresh(self):
-        self.submeshes.clear()
-        for mesh in ModelLoader.load_obj(self.mesh_path.get_value()):
-            self.submeshes[mesh] = Material.DEFAULT
+        else:
+            self.submeshes = self.mesh_provider.mesh
+
+    def load_mesh(self, provider: MeshProvider):
+        self.submeshes = self.mesh_provider.mesh
     
     def on_render(self):
         if not self.enabled:
             return
-        
+            
         for mesh, mat in self.submeshes.items():
             mat.use()
             mat.shader.set_mat4("uModel", self.gameobject.transform.get_model_matrix())

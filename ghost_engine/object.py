@@ -122,7 +122,7 @@ class GameObject(EngineType):
                     self.__render_behaviors.append(behavior)
 
             else:
-                Logger("CORE").log_error(f"Object of type {type(behavior).__name__} is not a Behavior.")
+                Logger("CORE").log_error(f"Object instance of type {type(behavior).__name__} is not a valid Behavior.")
 
     def add_behavior(self, behavior):
         if issubclass(type(behavior), Behavior):
@@ -131,6 +131,12 @@ class GameObject(EngineType):
 
             if issubclass(type(behavior), RenderBehavior):
                 self.__render_behaviors.append(behavior)
+
+    def has_behavior(self, behavior):
+        for behavior in self.behaviors:
+            if isinstance(behavior, Behavior) and behavior.enabled:
+                return True
+        return False
 
     # Properties
     @property

@@ -211,6 +211,9 @@ class SceneManager:
         self.on_scene_load = Action()
         self.on_scene_unload = Action()
 
+        self.on_frame_start = Action()
+        self.on_frame_end = Action()
+
     def load_files(self):
         scenes = {}
         shaders = {}
@@ -301,7 +304,6 @@ class SceneManager:
         game_objects: list[dict] = scene_data["objects"]
 
         def instantiate_scripts(obj: GameObject, scripts: list[dict]):
-            obj_scripts = set()
             for comp_data in scripts:
                 cls = self.pack.load_behavior(comp_data["module"], comp_data["class"])                
                 vars_data: dict = comp_data.get("vars", {})
@@ -314,16 +316,12 @@ class SceneManager:
 
                     if (not self.active_camera or not self.active_camera()) and issubclass(type(behavior), CamType):
                         self.active_camera = ref(behavior)
-
-                    obj_scripts.add(behavior)
                     behavior.load()
                         
                 else:
                     Logger("CORE").log_warning(
                         f"Script {cls.__name__} is not a subclass of Behavior and cannot be applied to {obj.name}!"
-                    )   
-                
-            obj.add_behaviors(*obj_scripts)
+                    )
 
         def instantiate_object(obj_data: dict, parent: GameObject = None):
             object_name = obj_data["name"]
@@ -453,9 +451,9 @@ class SceneManager:
             self.just_loaded = False
         self.last_time = time
         
-        for _, components in Behavior.component_category_registry.items():
-            for component in components:
-                component.on_frame_start()
+        for component in Behavior.component_category_registry.keys():
+            component.on_frame_start()
+        self.on_frame_start()
 
         if self.active_camera and self.active_camera():
             view = self.active_camera().get_view_mat()
@@ -478,9 +476,9 @@ class SceneManager:
                 obj.fixed_update()
             self.accumulator -= 1/50
 
-        for _, components in Behavior.component_category_registry.items():
-            for component in components:
-                component.on_frame_end()
+        for component in Behavior.component_category_registry.keys():
+            component.on_frame_end()
+        self.on_frame_end()
 
     def save_scene_indices(self):
         for idx, scene in enumerate(self.scenes.values()):

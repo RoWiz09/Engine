@@ -253,7 +253,7 @@ class LabeledCheckbox(UiElement):
     def __init__(self, parent, width, height, label: str, state: bool = False, **kwrds):
         super().__init__(parent, width, height)
 
-        self.label = TextElement(None, label.replace("_", " ").title(), width / 3, height, TextAttributes.TRUNCATED).set_anchor("lm", TextRenderAnchor.middle_left)
+        self.label = TextElement(None, label.replace("_", " ").title(), width / 2, height, TextAttributes.TRUNCATED).set_anchor("lm", TextRenderAnchor.middle_left)
         self.label.old = True
         self.checkbox = Checkbox(None, state)
 
@@ -292,9 +292,9 @@ class LabeledInput(UiElement):
         self.focused_elem: InputField = None
         self.ui_elements = []
 
-        self.label = TextElement(None, label.replace("_", " ").title(), width / 3, height, TextAttributes.TRUNCATED).set_anchor("lm", TextRenderAnchor.middle_left)
+        self.label = TextElement(None, label.replace("_", " ").title(), width / 2, height, TextAttributes.TRUNCATED).set_anchor("lm", TextRenderAnchor.middle_left)
         self.label.old = True
-        self.input_field = InputField(self, width / 3 * 2, height, hint=label, starting_message=starting, type_=type_)
+        self.input_field = InputField(self, width / 2 - 10, height, hint=label, starting_message=starting, type_=type_)
         if type_ == float:
             self.input_field.default_val = 0.0
         if type_ == int:
@@ -319,8 +319,8 @@ class LabeledInput(UiElement):
     def resize(self, size, rebuild_sprite = True):
         super().resize(size, rebuild_sprite)
 
-        self.label.resize(glm.vec2(size.x / 3, size.y))
-        self.input_field.resize(glm.vec2(size.x / 3 * 2 - 10, size.y))
+        self.label.resize(glm.vec2(size.x / 2, size.y))
+        self.input_field.resize(glm.vec2(size.x / 2 - 10, size.y))
 
     def draw(self, editor, pos):
         if self.rect.pos != pos:
@@ -358,6 +358,7 @@ class DropdownButton(UiElement):
         self.__base_height = base_height
 
         self.label = TextButton(None, width - base_height, base_height, text)
+        self.label.pos_offset = self.pos_offset
         self.dropdown = SimpleDropdown(None, base_height, base_height)
         def set_state(state):
             self.open = state
@@ -410,7 +411,7 @@ class DropdownButton(UiElement):
             pos.y += self.__base_height + self.y_padding
             for elem in self.elems:
                 elem.draw(editor, pos)
-                pos.y += elem.get_height()
+                pos.y += elem.get_height() + self.y_padding
 
     def lose_focus(self):
         super().lose_focus()
@@ -452,7 +453,7 @@ class DropdownButton(UiElement):
 class LabeledVector3Input(UiElement):
     def __init__(self, parent, width, height, label: str, variable_ref: glm.vec3, **kwrds):
         super().__init__(parent, width, height, **kwrds)
-        self.label = TextElement(self, label.replace("_", " ").title(), width / 3, height, TextAttributes.TRUNCATED)
+        self.label = TextElement(self, label.replace("_", " ").title(), width / 2, height, TextAttributes.TRUNCATED)
 
     def draw(self, editor, pos):
         self.label.draw(editor, pos)

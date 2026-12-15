@@ -177,13 +177,18 @@ class Behavior(EngineType):
     category = "General"
     editor_button_registry = {}
 
+    required_behaviors: tuple[Behavior] = ()
+    """
+        Behaviors which are required for this behavior to be applied. Should be a tuple containing the behaviors.
+    """
+
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
 
         # Skip abstract base classes
         if cls is Behavior:
             return
-        
+
         if not cls.category in Behavior.component_category_registry.keys():
             Behavior.component_category_registry[cls.category] = []
         Behavior.component_category_registry[cls.category].append(cls)
@@ -210,7 +215,16 @@ class Behavior(EngineType):
         self.__gameobject: object = gameobject
         self.__enabled = True
 
+        for behavior in self.required_behaviors:
+            if isinstance(behavior, type(self)):
+                Logger("BEHAVIORS").log_warning(f"Behavior {type(self)} requires itself! This requirement has been ignored!")
+                continue
+            if self.__gameobject.has_behavior(behavior):
+                continue
+            behavior(self.__gameobject)
+
         self.behavior_instances[type(self)].add(gameobject)
+        gameobject.add_behavior(self)
 
         self.on_destroy = Action()
         """Called when this behavior instance is destroyed. Listeners must take a behavior instance as an argument."""
@@ -299,7 +313,7 @@ class Behavior(EngineType):
         Behavior.behavior_instances[type(self)].remove(self.__gameobject)
 
     def __str__(self):
-        return f"{self.__class__.__name__} at {self.gameobject.name}"
+        return f"{self.__class__.__name__}@{self.gameobject.name}"
 
     def instaniate[T: Behavior](ref: T) -> T:
         object_: object = ref.gameobject.copy()
@@ -329,5 +343,15 @@ class EditorField:
         return instance.__dict__.get(self.name, self.default)
 
     def __set__(self, instance, value):
-        instance.__dict__[self.name] = self.type(value)
+        last = instance.__dict__.get(self.name, None)
+        if type(value) == self.type or value is None:
+            instance.__dict__[self.name] = value
+        else:
+            instance.__dict__[self.name] = self.type(value)
+        
+        if self.name+"_listener" in instance.__dict__:
+            instance.__dict__[self.name+"_listener"](last)
+
+    def add_listener(self, instance, listener):
+        instance.__dict__[self.name+"_listener"] = listener
         

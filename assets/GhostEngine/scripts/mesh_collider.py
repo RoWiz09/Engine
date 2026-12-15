@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-from ghost_engine.core.packer import Pack
-from ghost_engine.core.scene_manager import SceneManager
-from pathlib import Path
-
-from ghost_engine.datatypes.model_type import Model
+from .mesh_provider import MeshProvider
 
 from ghost_engine.scripting.behavior import Behavior, EditorField, PhysicsBehavior
 from ghost_engine.scripting.collider_type import ColliderType, CollisionInfo
@@ -37,7 +33,7 @@ class EPAOutput:
 
 MAX_ITERS = 25
 class MeshCollider(Behavior, ColliderType):
-    mesh = EditorField(Model, Model.empty())
+    mesh: EditorField | MeshProvider = EditorField(MeshProvider, None)
 
     def __init__(self, gameobject):
         super().__init__(gameobject)
@@ -47,23 +43,18 @@ class MeshCollider(Behavior, ColliderType):
         self.__last_mesh_verts = self.mesh_verts.copy()
         self.__last_transform_state = gameobject.transform.copy_state()
 
-    def load(self):
-        self.mesh = Model(self.mesh)
-        path = Path(self.mesh.get_value())
-        
-        data = Pack().get_contents(path)
-        lines = data.splitlines()
+        type(self).mesh.add_listener(self, self.mesh_listener)
+    
+    def mesh_update_listener(self):
+        self.mesh_verts = self.mesh.vertices
 
-        verts = []
-        for line in lines:
-            if not line.startswith("v "):
-                continue
-        
-            verts_ = line.split()[1:4]
-            point = glm.vec3([float(x) for x in verts_])
-            verts.append(point)
+    def mesh_listener(self, last: MeshProvider):
+        if self.mesh is None:
+            last.remove_change_listener(self.mesh_listener)
+            return
 
-        self.mesh_verts = verts
+        self.mesh.add_change_listener(self.mesh_update_listener)
+        self.mesh_verts = self.mesh.vertices
 
     @property
     def needs_update(self):

@@ -14,6 +14,7 @@ from api.console import ConsoleLogger
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
 	from ghost_engine.object import GameObject
+	from ghost_engine.scripting.behavior import Behavior
 	from ghost_engine.datatypes.engine_data_type import DataType
 
 import sys, math
@@ -99,7 +100,7 @@ class Inspector(EditorUiWindow):
 		def set_category(popup_: Popup, component_cat: str):
 			popup_.ui_elements.clear()
 			def add_comp(object_: GameObject, c):
-				object_.add_behavior(c(object_))
+				c(object_)
 				popup.deregister()
 
 				self.ui_elements.clear()
@@ -108,11 +109,11 @@ class Inspector(EditorUiWindow):
 
 			for component in global_vars.behavior.component_category_registry[component_cat]:
 				button = Button(popup_, 150, 20, component.__name__, None)
-				button.on_left_click = lambda o=self.open_data, c=component: add_comp(o, c)
+				button.on_left_click = lambda b, o=self.open_data, c=component: add_comp(o, c)
 
 		for component_category in global_vars.behavior.component_category_registry.keys():
 			category_button = Button(popup, 150, 20, component_category, None)
-			category_button.on_left_click = lambda c=component_category, p=popup: set_category(p, c) 
+			category_button.on_left_click = lambda b, c=component_category, p=popup: set_category(p, c)
 
 		popup.register()
 	
@@ -144,10 +145,10 @@ class Inspector(EditorUiWindow):
 				children.update(get_children(child))
 			return children
 
-		def try_set_parent(parentField: DropField):
+		def try_set_parent(parentField: DropField, obj_: GameObject):
 			if not parentField.get_value():
-				data.transform.parent = None
-				Hierarchy.start_rebuild()
+				obj_.transform.parent = None
+				Hierarchy.rebuild_windows()
 				return
 			
 			if parentField.get_value().object_data in get_children(data):
@@ -159,9 +160,9 @@ class Inspector(EditorUiWindow):
 				self.logger.log_error("Cannot parent an object to itself!")
 				parentField.data = None
 				return
-			data.transform.parent = parentField.get_value().object_data.transform
-			Hierarchy.start_rebuild()
-		parentField.on_value_change = try_set_parent
+			obj_.transform.parent = parentField.get_value().object_data.transform
+			Hierarchy.rebuild_windows()
+		parentField.on_value_change = lambda b, object_ = data: try_set_parent(b, object_)
 		build_vec3_input(self, data.transform.localpos, "Position")
 		build_vec3_input(self, data.transform.localrot, "Rotation")
 		build_vec3_input(self, data.transform.scale, "Size")
@@ -178,7 +179,9 @@ class Inspector(EditorUiWindow):
 
 		for component in data.behaviors:
 			comp_class = type(component)
-			TextElement(self, comp_class.__name__, self.renderable_width, 30).on_right_click += lambda n, c=component: open_component_menu(n, c)
+			label = TextElement(self, comp_class.__name__, self.renderable_width, 30)
+			label.on_right_click += lambda n, c=component: open_component_menu(n, c)
+			label.draggable_data = DragData(component, str(component))
 
 			for var_name, var_data in vars(comp_class).items():
 				if isinstance(var_data, global_vars.editor_field):
@@ -198,6 +201,12 @@ class Inspector(EditorUiWindow):
 					elif var_data.type == bool:
 						checkbox = LabeledCheckbox(self, self.renderable_width, 20, var_name, var)
 						checkbox.on_value_changed += lambda f, comp=component, name=var_name: setattr(comp, name, f.get_value())
+
+					elif issubclass(var_data.type, global_vars.behavior):
+						drag_data = DragData(var, str(var))
+						field = DropField(self, self.renderable_width, 20, var_name, drag_data)
+						field.filter_ = lambda f, v=var_data: issubclass(type(f.object_data), v.type)
+						field.on_value_change += lambda f, comp=component, name=var_name: setattr(comp, name, f.get_value().object_data if f.get_value() else None)
 
 					elif issubclass(var_data.type, global_vars.engine_data_type):
 						if TYPE_CHECKING:
@@ -259,9 +268,11 @@ class Hierarchy(EditorUiWindow):
 			self.object = object
 			if len(object.children) == 0:
 				self.label = TextButton(None, width, height, object.name)
+				self.label.pos_offset = self.pos_offset  
 				self.label.on_left_click += lambda b: Inspector.set_data(self.object)
 			else:
 				self.label = DropdownButton(None, width, height, object.name)
+				self.label.pos_offset = self.pos_offset
 				self.label.label.on_left_click += lambda b: Inspector.set_data(self.object)
 				self.label.auto_populate = True
 				self.label.auto_populate_func = lambda offset: self.build_layer(self.object, None, self.size.x, offset)
@@ -316,24 +327,24 @@ class Hierarchy(EditorUiWindow):
 		self.create_object_button: Button = Button(self, 100, 30, "Create Gameobject", self.create_object)
 
 		Hierarchy.instances.add(self)
-		asyncio.run(self.build())
+		self.build()
 
 		self.old = False
 
-	def create_object(self):
+	def create_object(self, b):
 		if not self.object_type:
 			self.object_type = getattr(sys.modules["ghost_engine.object"], "GameObject")
 		
 		new_obj = self.object_type("New Gameobject", self.manager.materials["base_mat"])
 		self.manager.scene.game_objects.append(new_obj)
 		
-		self.rebuild_windows()
+		self.HierarchyObject(new_obj, self, self.renderable_width, 12)
 
 	def resize_elems(self, rebuild_elem_sprites = True):
 		for ui_elem in self.ui_elements:
 			ui_elem.resize(glm.vec2(self.renderable_width - ui_elem.pos_offset.x, ui_elem.size.y), rebuild_elem_sprites)
 
-	async def build(self):
+	def build(self):
 		self.old = False
 		self.ui_elements.clear()
 
@@ -345,28 +356,23 @@ class Hierarchy(EditorUiWindow):
 
 	@classmethod
 	def start_rebuild(cls, _ = None):
-		if is_inside_async_loop():
-			cls.rebuild_windows().send(None)
-		else:
-			asyncio.run(cls.rebuild_windows())
-	
+		cls.rebuild_windows()
+
 	@classmethod
-	async def rebuild_windows(cls):
-		tasks = set()
+	def rebuild_windows(cls):
 		for inst in cls.instances:
 			inst: Hierarchy
-			tasks.add(asyncio.create_task(inst.build()))
-
-		await asyncio.gather(*tasks)
+			inst.build()
 
 	def draw(self, editor):	
 		if self.old:
-			self.start_rebuild()
+			self.build()
 		super().draw(editor)
 
 	def handle_input(self, key_codes, mouse_buttons, input_handler):
 		return super().handle_input(key_codes, mouse_buttons, input_handler)
 
+# TODO: Completely rebuild the scene window
 class Scenes(EditorUiWindow):
 	name = "Scenes"
 	def __init__(self):
@@ -565,7 +571,7 @@ class FileViewer(EditorUiWindow):
 			if get_subdirectories(pkg):
 				self.sidebar.append(dropdown:=DropdownButton(None, 75, 12, pkg.name))
 
-				dropdown.label.on_left_click += lambda pkg_=pkg: self.route_to(pkg_)
+				dropdown.label.on_left_click += lambda o, pkg_=pkg: self.route_to(pkg_)
 				dropdown.auto_populate = True
 				dropdown.auto_populate_func = lambda o, pkg_=pkg: autofill_dropdown(pkg_, o)
 			else:
@@ -594,16 +600,16 @@ class FileViewer(EditorUiWindow):
 
 			if filepath.is_dir() and not filepath.name.startswith("."):
 				button = Button(self, 100, 100, filepath.name)
-				button.on_left_click += lambda f = filepath: self.route_to(f)
+				button.on_left_click += lambda o, f = filepath: self.route_to(f)
 
 			elif filepath.is_file():
 				# Now we need to get the file type!
 				file_suffix = filepath.suffix
 				if file_suffix == ".py":
-					Button(self, 100, 100, filepath.name, lambda f = filepath.absolute(): subprocess.run(["code", "-r", "assets", str(f)], shell=True))
+					Button(self, 100, 100, filepath.name, lambda o, f = filepath.absolute(): subprocess.run(["code", "-r", "assets", str(f)], shell=True))
 
 				elif file_suffix == ".rscene":
-					Button(self, 100, 100, filepath.name, lambda f = filepath: modules.scene_manager().load_scene_async(f.name.removesuffix(".rscene"), alert_scripts=False))
+					Button(self, 100, 100, filepath.name, lambda o, f = filepath: modules.scene_manager().load_scene_async(f.name.removesuffix(".rscene"), alert_scripts=False))
 
 				else:
 					button = Button(self, 100, 100, filepath.name, None)

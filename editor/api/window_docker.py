@@ -332,7 +332,7 @@ class Docker:
             modules.logger("EDITOR").log_warning("A node's split ratio was set to be outside of it's range!")
             return
         
-        node.__split_ratio = ratio
+        node.split_ratio = ratio
 
         # self.compute_node(node, editor) 
 
