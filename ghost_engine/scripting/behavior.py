@@ -12,6 +12,7 @@ else:
 
 from ..decorators import NonOverrideable
 from ..engine_type import EngineType
+import uuid
 
 class RegisterEditorButton:
     def __init__(self, func):
@@ -224,6 +225,7 @@ class Behavior(EngineType):
             behavior(self.__gameobject)
 
         self.behavior_instances[type(self)].add(gameobject)
+        self.component_id = uuid.uuid4()
         gameobject.add_behavior(self)
 
         self.on_destroy = Action()
@@ -311,6 +313,7 @@ class Behavior(EngineType):
     def destroy(self):
         self.on_destroy(self)
         Behavior.behavior_instances[type(self)].remove(self.__gameobject)
+        self.gameobject.remove_behavior(self)
 
     def __str__(self):
         return f"{self.__class__.__name__}@{self.gameobject.name}"

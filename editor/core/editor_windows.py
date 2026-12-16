@@ -171,17 +171,28 @@ class Inspector(EditorUiWindow):
 
 		format_name = lambda f: f.__name__.replace("_", " ").title()
 
-		def open_component_menu(name: UiElement, component: global_vars.behavior_alias):
+		def open_component_menu(name: UiElement, fields: list[UiElement], component: global_vars.behavior_alias):
 			popup = open_popup(name.rect.pos)
 			checkbox = LabeledCheckbox(popup, 100, 20, "Enabled:", component.enabled)
 			checkbox.on_value_changed += lambda f: setattr(component, "enabled", f.get_value())
+
+			def remove(): 
+				popup.deregister()
+				component.destroy()
+
+				for field in fields:
+					field.destroy()
+
+			remove_component = Button(popup, 100, 20, "Remove")
+			remove_component.on_left_click += lambda _: remove()
 			popup.register()
 
 		for component in data.behaviors:
+			class_fields = []
 			comp_class = type(component)
 			label = TextElement(self, comp_class.__name__, self.renderable_width, 30)
-			label.on_right_click += lambda n, c=component: open_component_menu(n, c)
 			label.draggable_data = DragData(component, str(component))
+			class_fields.append(label)
 
 			for var_name, var_data in vars(comp_class).items():
 				if isinstance(var_data, global_vars.editor_field):
@@ -193,20 +204,24 @@ class Inspector(EditorUiWindow):
 						input_field = LabeledInput(self, self.renderable_width, 20, var_name, str(var), float)
 						input_field.on_value_change += lambda f, c=component, s=var_name: setattr(c, s, f.get_value() if f.get_value() else 1.0)
 						input_field.validate_command = InputField.validate_float
+						class_fields.append(input_field)
 
 					elif var_data.type == str:
 						input_field = LabeledInput(self, self.renderable_width, 20, var_name, var, str)
 						input_field.on_value_change += lambda f, c=component, s=var_name: setattr(c, s, f.get_value())
+						class_fields.append(input_field)
 					
 					elif var_data.type == bool:
 						checkbox = LabeledCheckbox(self, self.renderable_width, 20, var_name, var)
 						checkbox.on_value_changed += lambda f, comp=component, name=var_name: setattr(comp, name, f.get_value())
+						class_fields.append(checkbox)
 
 					elif issubclass(var_data.type, global_vars.behavior):
 						drag_data = DragData(var, str(var))
 						field = DropField(self, self.renderable_width, 20, var_name, drag_data)
 						field.filter_ = lambda f, v=var_data: issubclass(type(f.object_data), v.type)
 						field.on_value_change += lambda f, comp=component, name=var_name: setattr(comp, name, f.get_value().object_data if f.get_value() else None)
+						class_fields.append(field)
 
 					elif issubclass(var_data.type, global_vars.engine_data_type):
 						if TYPE_CHECKING:
@@ -217,24 +232,28 @@ class Inspector(EditorUiWindow):
 							field = DropField(self, self.renderable_width, 20, var_name, DragData(val, str(val)))
 							field.filter_ = lambda f, v=var: v.filter_input(f.object_data)
 							field.on_value_change += lambda f, v=var: v.set_value(f.get_value().object_data) if f.get_value() else v.set_value(None)
+							class_fields.append(field)
 
 						elif disp_type == global_vars.engine_display_methods.INT_INPUT:
 							field = LabeledInput(self, self.renderable_width, 20, var_name, str(val), int)
 							field.on_value_change += lambda f, v=var: v.set_value(f.get_value()) if f.get_value() else v.set_value(0)
+							class_fields.append(field)
 
 						elif disp_type == global_vars.engine_display_methods.FLOAT_INPUT:
 							field = LabeledInput(self, self.renderable_width, 20, var_name, str(val), float)
 							field.on_value_change += lambda f, v=var: v.set_value(f.get_value()) if f.get_value() else v.set_value(0.0)
+							class_fields.append(field)
 
 			for owner, funcs in component.editor_button_registry.items():
 				if not isinstance(component, owner):
 					continue
 
 				for func in funcs:
-					Button(self, self.renderable_width, 20, format_name(func), lambda f=func, c=component: f(c))
-		
-			HorizontalLine(self)
-
+					button_ = Button(self, self.renderable_width, 20, format_name(func), 
+					                 lambda f=func, c=component: f(c))
+					class_fields.append(button_)
+			class_fields.append(HorizontalLine(self))
+			label.on_right_click += lambda n, f=class_fields, c=component: open_component_menu(n, f, c)
 		add_comp_button = Button(self, self.renderable_width, 20, "Add Behavior", None)
 		add_comp_button.on_left_click += lambda b = add_comp_button: self.open_component_popup(b.rect.pos)
 
@@ -270,16 +289,27 @@ class Hierarchy(EditorUiWindow):
 				self.label = TextButton(None, width, height, object.name)
 				self.label.pos_offset = self.pos_offset  
 				self.label.on_left_click += lambda b: Inspector.set_data(self.object)
+				self.label.on_right_click += lambda _: self.open_object_popup()
 			else:
 				self.label = DropdownButton(None, width, height, object.name)
 				self.label.pos_offset = self.pos_offset
 				self.label.label.on_left_click += lambda b: Inspector.set_data(self.object)
 				self.label.auto_populate = True
 				self.label.auto_populate_func = lambda offset: self.build_layer(self.object, None, self.size.x, offset)
+				self.label.label.on_right_click += lambda _: self.open_object_popup()
 
 			self.rect = self.label.rect
 			self.draggable_data = DragData(self.object, self.object.name)
 
+		def open_object_popup(self):
+			popup = open_popup(self.rect.bottomleft)
+			def delete():
+				self.object.destroy()
+				popup.deregister()
+
+			Button(popup, 100, 20, "Delete", delete)
+			popup.register()
+			
 		def get_height(self):
 			return self.label.size.y
 		

@@ -737,6 +737,10 @@ class UiElement:
     def drop_drag_data(self, drag_data: DragData):
         pass
 
+    def destroy(self):
+        if self.parent:
+            self.parent.ui_elements.remove(self)
+
 class UiRect:
     def __init__(self, x: float, y: float, w: float, h: float):
         self.pos = glm.vec2(x, y)

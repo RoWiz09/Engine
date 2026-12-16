@@ -239,7 +239,7 @@ class SceneManager:
                     shaders[name] = ShaderProgram(self.pack.get_contents(vertex_path), self.pack.get_contents(fragment_path))
                     shaders[name].use()
                 else:
-                    Logger("SCENE MANAGEMENT").log_warning(f"Shader {name} is missing VertexShader or FragmentShader fields.")
+                    Logger("CORE").log_warning(f"Shader {name} is missing VertexShader or FragmentShader fields.")
 
             elif file.name.endswith(".rmat"):
                 mats.add(file)
@@ -300,8 +300,11 @@ class SceneManager:
     def _instantiate_scene_objects(self, scene_data: dict) -> list[GameObject]:
         self.just_loaded = True            
         scene_objects = []
-            
+
         game_objects: list[dict] = scene_data["objects"]
+
+        post_init_sets = {}
+        all_scripts: list[Behavior] = []
 
         def instantiate_scripts(obj: GameObject, scripts: list[dict]):
             for comp_data in scripts:
@@ -310,13 +313,19 @@ class SceneManager:
 
                 if issubclass(cls, Behavior):
                     behavior = cls(obj)
+                    behavior.component_id = uuid.UUID(comp_data["component_id"])
+
                     for var_name, value in vars_data.items():
+                        if isinstance(value, dict) and value["__is_class_ref__"]:
+                            post_init_sets[(behavior, var_name)] = value
+                            continue
                         setattr(behavior, var_name, value)
                     behavior.enabled = comp_data.get("active", True)
 
                     if (not self.active_camera or not self.active_camera()) and issubclass(type(behavior), CamType):
                         self.active_camera = ref(behavior)
-                    behavior.load()
+
+                    all_scripts.append(behavior)
                         
                 else:
                     Logger("CORE").log_warning(
@@ -333,10 +342,26 @@ class SceneManager:
             for child in obj_data.get("children", []):
                 instantiate_object(child, game_object)
 
+            game_object.object_id = uuid.UUID(obj_data["object_id"])
             scene_objects.append(game_object)
 
         for object in game_objects:
             instantiate_object(object)
+
+        for info, value_data in post_init_sets.items():
+            behavior, var_name = info
+            try:
+                source: GameObject = list(filter(lambda o, s=uuid.UUID(value_data["source_object"]): o.object_id == s, 
+                                            scene_objects))[0]
+                ref_ = list(filter(lambda b,i=uuid.UUID(value_data["component_id"]):b.component_id==i, 
+                                source.behaviors))[0]
+                setattr(behavior, var_name, ref_)
+            except:
+                Logger("CORE").log_error("Behavior reference not found, so the reference was dropped"\
+                                         "- was this behavior deleted?")
+
+        for script in all_scripts:
+            script.load()
 
         return scene_objects
 
@@ -426,8 +451,6 @@ class SceneManager:
             shader.set_spotlights()
 
             shader.set_vec3("uViewPos", view_pos)
-            shader.set_bool("uDisableLighting", self.disable_lighting)
-
             shader.set_mat4("uView", view)
             shader.set_mat4("uProjection", proj)
 
