@@ -6,9 +6,27 @@ from core import global_vars as modules
 from enum import Enum
 from pyglm import glm
 
-FONT = ImageFont.truetype("arial.ttf", 12)
-BOLD_FONT = ImageFont.truetype("arialbd.ttf", 12)
-ITAL_FONT = ImageFont.truetype("ariali.ttf", 12)
+if not modules.IS_LINUX:
+    FONT = ImageFont.truetype("arial.ttf", 12)
+    BOLD_FONT = ImageFont.truetype("arialbd.ttf", 12)
+    ITAL_FONT = ImageFont.truetype("ariali.ttf", 12)
+else:
+    import subprocess
+    def get_default_font_path(family="sans-serif"):
+        result = subprocess.run(
+            ["fc-match", "-f", "%{file}", family],
+            capture_output=True,
+            text=True,
+            check=True
+        )
+        return result.stdout.strip()
+
+    font_ = get_default_font_path()
+    FONT = ImageFont.truetype(font_, 12)
+    BOLD_FONT = ImageFont.truetype(font_, 12)
+    ITAL_FONT = ImageFont.truetype(font_, 12)
+
+    del subprocess, font_, get_default_font_path
 
 AnchorPoints: TypeAlias = Literal["lt", "lm", "lb", "mt", "mm", "mb", "rt", "rm", "rb"]
 

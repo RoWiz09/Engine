@@ -89,7 +89,6 @@ class WindowDrawer:
         if self.focused_window: self.focused_window.lose_focus()
         self.focused_window = new_window
         self.focused_window.focus()
-        
 
     def render(self, editor: Window):
         width, height = glfw.get_window_size(glfw.get_current_context())
@@ -121,8 +120,12 @@ class WindowDrawer:
 
         if self.top_bar.rect.collide_point(mouse_pos):
             self.top_bar.handle_input(key_codes, mouse_buttons, input_handler)
+            self.top_bar.focus()
+            return
+        else:
+            self.top_bar.lose_focus()
 
-        elif self.focused_window:
+        if self.focused_window:
             self.focused_window.handle_input(key_codes, mouse_buttons, input_handler)
 
             if self.lock_focus: return

@@ -4,6 +4,8 @@ import glfw
 
 import threading
 
+IS_LINUX = os.name == "posix"
+
 from typing import TYPE_CHECKING, TypeAlias, Any
 if TYPE_CHECKING:
     from ghost_engine.core.logger import Logger

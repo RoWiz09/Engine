@@ -31,11 +31,13 @@ class DiscordRichPresence:
         
         if os.path.exists("/tmp/discord-ipc-0"):
             return "/tmp/discord-ipc-0"
-            
-        raise FileNotFoundError("Could not find a running Discord client IPC socket.")
+
+        return None
 
     def connect(self):
         ipc_path = self._get_ipc_path()
+        if ipc_path is None:
+            return
 
         # Check if the discord ipc even exists
         if not os.path.exists(ipc_path): return False

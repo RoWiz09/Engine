@@ -4,8 +4,11 @@ from typing import override
 
 from .window_drawer import *
 from .simple_elements import *
-
 from .font import get_size
+from pathlib import Path
+import enum, subprocess
+import cairosvg, io
+
 
 class MenuBar(UiElement):
     can_claim_focus = True
@@ -47,11 +50,105 @@ class MenuBar(UiElement):
             if input_handler.get_mouse_button_up(mouse_buttons.LEFT):
                 open_popup(self.rect.bottomleft).set_children(self.elems).register()
 
+    class WindowButton(UiElement):
+        class WindowButtonType(enum.StrEnum):
+            MINIMIZE = ""
+            MAXIMIZE = "window-maximize-symbolic"
+            CLOSE = "window-close-symbolic"
+
+        def __init__(self, button_type: WindowButtonType, **kwrds):
+            self.button_type = button_type
+            self.base_data = None
+
+            self.hovered = False; self.last_hovered = False
+
+            super().__init__(None, 20, 20, **kwrds)
+
+        def draw(self, editor, pos):
+            if self.hovered != self.last_hovered:
+                self.last_hovered = self.hovered
+                self.sprite = self.build_sprite()
+                self.rebuild_texture()
+                
+            return super().draw(editor, pos)
+
+        def build_sprite(self):
+            if self.base_data is None:
+                svg_path = self.find_icon_file(self.button_type)
+                if svg_path is None:
+                    modules.Logger("EDITOR").log_fatal("Cannot load the button sprite!")
+
+                with open(svg_path, "r", encoding="utf-8") as f:
+                    svg_data = f.read()
+
+                self.base_data = svg_data
+
+            svg_data = self.base_data.replace("#2e3436", "#7e7e7e" if not self.hovered else "#ebebeb")
+            png_bytes = cairosvg.svg2png(
+                bytestring=svg_data.encode("utf-8"),
+                output_width=20,
+                output_height=20,
+            )
+            return Image.open(io.BytesIO(png_bytes))
+
+        def get_active_icon_theme(self):
+            try:
+                out = subprocess.check_output(
+                    ["gsettings", "get", "org.gnome.desktop.interface", "icon-theme"],
+                    stderr=subprocess.DEVNULL,
+                )
+                return out.decode().strip().strip("'")
+            except Exception:
+                return "Adwaita"
+ 
+        def find_icon_file(self, icon_name, theme_name=None):
+            if not theme_name:
+                theme_name = self.get_active_icon_theme()
+
+            search_bases = [
+                Path.home() / ".icons",
+                Path.home() / ".local/share/icons",
+                Path("/usr/share/icons"),
+            ]
+
+            # Check active theme first, then standard fallbacks
+            themes_to_check = [theme_name, "Adwaita", "hicolor"]
+
+            for theme in themes_to_check:
+                for base in search_bases:
+                    theme_dir = base / theme
+                    if theme_dir.exists():
+                        # Search for .svg or .png matches
+                        for ext in (".svg", ".png"):
+                            matches = list(theme_dir.rglob(f"{icon_name}{ext}"))
+                            if matches:
+                                return str(matches[0])
+            return None
+
+        def handle_input(self, keycodes, mouse_buttons, input_handler):
+            if input_handler.get_mouse_button_down(mouse_buttons.LEFT):
+                if self.button_type == self.WindowButtonType.CLOSE:
+                    glfw.set_window_should_close(glfw.get_current_context(), 1)
+                elif self.button_type == self.WindowButtonType.MAXIMIZE:
+                    if glfw.get_window_attrib(glfw.get_current_context(), glfw.MAXIMIZED):
+                        glfw.restore_window(glfw.get_current_context())
+                    else:
+                        glfw.maximize_window(glfw.get_current_context())
+                elif self.button_type == self.WindowButtonType.MINIMIZE:
+                    glfw.iconify_window(glfw.get_current_context())
+
     def __init__(self, parent, **kwrds):
         super().__init__(parent, 100, 20, **kwrds)
 
+        self.window_label = TextElement(None, "GhostEditor", 75, 20)
+        self.window_label.pos_offset.x = 5
+        self.window_label.set_anchor("lm", TextRenderAnchor.middle_left)
+
         self.menus: dict[str, __class__.MenuButton] = {}
         self.input = modules.input_handler()
+
+        self.close_button = self.WindowButton(self.WindowButton.WindowButtonType.CLOSE)
+        self.maximize_button = self.WindowButton(self.WindowButton.WindowButtonType.MAXIMIZE)
 
     def clear_menus(self):
         self.menus = {}
@@ -61,17 +158,23 @@ class MenuBar(UiElement):
 
     def add_to_menu(self, menu_name: str, elem: UiElement):
         if not issubclass(type(elem), UiElement):
-            modules.logger("EDITOR").log_warning(f"Cannot add {type(elem).__name__} to a menu, as it's not a valid UI Element!")
+            modules.logger("EDITOR").log_warning(
+                f"Cannot add {type(elem).__name__} to a menu, as it's not a valid UI Element!")
             return 
         
         self.menus[menu_name].add_elem(elem)
+
+    def lose_focus(self):
+        self.close_button.hovered = False
+        self.maximize_button.hovered = False
 
     def build_sprite(self):
         fill = (77, 77, 78, 255)
         edge = (107, 107, 107, 255)
         img = Image.new("RGBA", (int(self.size.x), 20), fill)
         draw = ImageDraw.Draw(img, "RGBA")
-        draw.line((0, 1, int(self.size.x), 1), edge, 1)
+        draw.line((0, 0, int(self.size.x), 0), edge, 2)
+        draw.line((80, 0, 80, self.size.y), edge, 2)
         return img
 
     def draw(self, editor, pos):
@@ -79,12 +182,32 @@ class MenuBar(UiElement):
             self.resize(glm.vec2(editor.size()[0], 20))
         super().draw(editor, pos)
 
+        self.window_label.draw(editor, pos)
+        pos.x += self.window_label.size.x + 10
+
         for menu in self.menus.values():
             menu.draw(editor, pos)
             pos.x += menu.size.x + 5
 
+        pos.x = editor.size()[0] - self.close_button.size.x
+        self.close_button.draw(editor, pos)
+        pos.x -= self.maximize_button.size.x + 5
+        self.maximize_button.draw(editor, pos)
+
     def handle_input(self, keycodes, mouse_buttons, input_handler):
         super().handle_input(keycodes, mouse_buttons, input_handler)
+        if self.close_button.rect.collide_point(glm.vec2(input_handler.mouse_pos)):
+            self.close_button.hovered = True
+            self.close_button.handle_input(keycodes, mouse_buttons, input_handler)
+        else:
+            self.close_button.hovered = False
+
+        if self.maximize_button.rect.collide_point(glm.vec2(input_handler.mouse_pos)):
+            self.maximize_button.hovered = True
+            self.maximize_button.handle_input(keycodes, mouse_buttons, input_handler)
+        else:
+            self.maximize_button.hovered = False
+
         for elem in self.menus.values():
             if elem.rect.collide_point(glm.vec2(input_handler.mouse_pos)):
                 elem.handle_input(keycodes, mouse_buttons, input_handler)
