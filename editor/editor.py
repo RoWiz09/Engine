@@ -323,11 +323,24 @@ class Window:
         # Serialize EditorField data
         def json_serialize(component: global_vars.Behavior, variable: str):
             field = getattr(component, variable)
-            if isinstance(field, (str, int, list, float, bool, dict)):
+            if isinstance(field, (str, int, list, float, bool)):
+                return field
+
+            if isinstance(field, dict):
+                # Setup a flag marking this as NOT a class reference
+                field["__is_class_ref__"] = False
                 return field
             
             if issubclass(type(field), global_vars.engine_data_type):
                 return field.get_value()
+
+            if issubclass(type(field), global_vars.behavior):
+                if TYPE_CHECKING: field: global_vars.Behavior
+                return {
+                    "__is_class_ref__": True,
+                    "component_id":str(field.component_id),
+                    "source_object":str(field.gameobject.object_id)
+                }
             
             if check_iterable(field):
                 return list(field)
@@ -335,6 +348,7 @@ class Window:
         # Turn an object into a JSON dictionary
         def serialize_object(obj: GameObject, children: dict[GameObject, dict]):
             base = {
+                "object_id": str(obj.object_id),
                 "name": obj.name,
 
                 "pos": obj.transform.localpos.to_list(),
@@ -353,6 +367,7 @@ class Window:
 
             for component in obj.behaviors:
                 base["components"].append({
+                    "component_id":str(component.component_id),
                     "module": type(component).__module__,
                     "class": type(component).__name__,
                     "vars": {}

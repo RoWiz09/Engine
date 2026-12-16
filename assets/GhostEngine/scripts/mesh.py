@@ -20,7 +20,7 @@ class Mesh(Behavior, RenderBehavior):
 
     # Class-level registry for shared mesh data
     _mesh_registry = {}
-    mesh_provider = EditorField(MeshProvider)
+    mesh_provider: MeshProvider | EditorField = EditorField(MeshProvider)
 
     def __init__(self, gameobject):
         super().__init__(gameobject)
@@ -28,7 +28,12 @@ class Mesh(Behavior, RenderBehavior):
         self.submeshes: dict[MeshBuilder.Mesh, Material] = {}
         type(self).mesh_provider.add_listener(self, self.mesh_provider_listener)
 
-    def mesh_provider_listener(self, last):
+    def mesh_provider_listener(self, last: MeshProvider):
+        if last:
+            last.remove_change_listener(self.load_mesh)
+        if self.mesh_provider:
+            self.mesh_provider.add_change_listener(self.load_mesh)
+
         if self.mesh_provider is None:
             self.submeshes = {}
             return

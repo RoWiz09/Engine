@@ -8,7 +8,7 @@ from .rendering.material import Material
 from .core.transform import Transform
 
 from .scripting.behavior import Behavior, RenderBehavior
-import sys
+import uuid
 
 from typing import TypeVar
 T = TypeVar("T")
@@ -44,6 +44,7 @@ class GameObject(EngineType):
         self.__enabled = True
 
         self.__render_behaviors: list[RenderBehavior] = []
+        self.object_id = uuid.uuid4()
 
         for comp in behaviors:
             if issubclass(type(comp), Behavior):
@@ -128,7 +129,6 @@ class GameObject(EngineType):
         if issubclass(type(behavior), Behavior):
             behavior._gameobject = self
             self.behaviors.append(behavior)
-
             if issubclass(type(behavior), RenderBehavior):
                 self.__render_behaviors.append(behavior)
 
@@ -137,6 +137,12 @@ class GameObject(EngineType):
             if isinstance(behavior, Behavior) and behavior.enabled:
                 return True
         return False
+
+    def remove_behavior(self, behavior):
+        if issubclass(type(behavior), Behavior):
+            self.behaviors.remove(behavior)
+            if issubclass(type(behavior), RenderBehavior):
+                self.__render_behaviors.remove(behavior)
 
     # Properties
     @property
