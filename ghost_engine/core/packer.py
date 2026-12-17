@@ -252,7 +252,7 @@ class Pack:
         def wrapper(self, *args):
             file_path = args[0]
             if isinstance(file_path, str):
-                file_path = Path(file_path.split("\\"))
+                file_path = Path(*file_path.replace("\\","/").split("/"))
 
             return func(self, file_path, *args[1:])
 

@@ -64,6 +64,7 @@ class editor_camera:
     def process_mouse_movement(self):
         mx, my = Input().mouse_pos
         win_width, win_height = glfw.get_window_size(self.window)
+
         Input().mouse_pos = (win_width//2, win_height//2)
         x_offset = mx - win_width//2
         y_offset = my - win_height//2

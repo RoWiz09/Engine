@@ -279,6 +279,10 @@ class Window:
 
         if self.input_handler.get_key_down(KeyCodes.k_Z) and isinstance(self.drawer.focused_window, SceneView):
             self.moving_camera = not self.moving_camera
+            if self.moving_camera:
+                glfw.set_input_mode(self.window, glfw.CURSOR, glfw.CURSOR_DISABLED)
+            else:
+                glfw.set_input_mode(self.window, glfw.CURSOR, glfw.CURSOR_NORMAL)
 
         # Set up for a new frame
         width, height = self.size()

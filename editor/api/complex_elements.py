@@ -54,6 +54,7 @@ class MenuBar(UiElement):
         class WindowButtonType(enum.StrEnum):
             MINIMIZE = ""
             MAXIMIZE = "window-maximize-symbolic"
+            RESTORE = "window-restore-symbolic"
             CLOSE = "window-close-symbolic"
 
         def __init__(self, button_type: WindowButtonType, **kwrds):
@@ -72,7 +73,7 @@ class MenuBar(UiElement):
                 
             return super().draw(editor, pos)
 
-        def build_sprite(self):
+        def build_sprite(self):                    
             if self.base_data is None:
                 svg_path = self.find_icon_file(self.button_type)
                 if svg_path is None:
@@ -84,6 +85,7 @@ class MenuBar(UiElement):
                 self.base_data = svg_data
 
             svg_data = self.base_data.replace("#2e3436", "#7e7e7e" if not self.hovered else "#ebebeb")
+            svg_data = svg_data.replace("#2e3434", "#7e7e7e" if not self.hovered else "#ebebeb")
             png_bytes = cairosvg.svg2png(
                 bytestring=svg_data.encode("utf-8"),
                 output_width=20,
@@ -116,7 +118,7 @@ class MenuBar(UiElement):
 
             for theme in themes_to_check:
                 for base in search_bases:
-                    theme_dir = base / theme
+                    theme_dir:Path = base / theme
                     if theme_dir.exists():
                         # Search for .svg or .png matches
                         for ext in (".svg", ".png"):
@@ -130,10 +132,9 @@ class MenuBar(UiElement):
                 if self.button_type == self.WindowButtonType.CLOSE:
                     glfw.set_window_should_close(glfw.get_current_context(), 1)
                 elif self.button_type == self.WindowButtonType.MAXIMIZE:
-                    if glfw.get_window_attrib(glfw.get_current_context(), glfw.MAXIMIZED):
-                        glfw.restore_window(glfw.get_current_context())
-                    else:
-                        glfw.maximize_window(glfw.get_current_context())
+                    glfw.maximize_window(glfw.get_current_context())
+                elif self.button_type == self.WindowButtonType.RESTORE:
+                    glfw.restore_window(glfw.get_current_context())
                 elif self.button_type == self.WindowButtonType.MINIMIZE:
                     glfw.iconify_window(glfw.get_current_context())
 
@@ -149,6 +150,7 @@ class MenuBar(UiElement):
 
         self.close_button = self.WindowButton(self.WindowButton.WindowButtonType.CLOSE)
         self.maximize_button = self.WindowButton(self.WindowButton.WindowButtonType.MAXIMIZE)
+        self.restore_button = self.WindowButton(self.WindowButton.WindowButtonType.RESTORE)
 
     def clear_menus(self):
         self.menus = {}
@@ -192,7 +194,11 @@ class MenuBar(UiElement):
         pos.x = editor.size()[0] - self.close_button.size.x
         self.close_button.draw(editor, pos)
         pos.x -= self.maximize_button.size.x + 5
-        self.maximize_button.draw(editor, pos)
+
+        if not glfw.get_window_attrib(editor.window, glfw.MAXIMIZED):
+            self.maximize_button.draw(editor, pos)
+        else:
+            self.restore_button.draw(editor, pos)
 
     def handle_input(self, keycodes, mouse_buttons, input_handler):
         super().handle_input(keycodes, mouse_buttons, input_handler)
@@ -202,11 +208,16 @@ class MenuBar(UiElement):
         else:
             self.close_button.hovered = False
 
-        if self.maximize_button.rect.collide_point(glm.vec2(input_handler.mouse_pos)):
-            self.maximize_button.hovered = True
-            self.maximize_button.handle_input(keycodes, mouse_buttons, input_handler)
+        if not glfw.get_window_attrib(glfw.get_current_context(), glfw.MAXIMIZED):
+            max_button = self.maximize_button
         else:
-            self.maximize_button.hovered = False
+            max_button = self.restore_button
+            
+        if max_button.rect.collide_point(glm.vec2(input_handler.mouse_pos)):
+            max_button.hovered = True
+            max_button.handle_input(keycodes, mouse_buttons, input_handler)
+        else:
+            max_button.hovered = False
 
         for elem in self.menus.values():
             if elem.rect.collide_point(glm.vec2(input_handler.mouse_pos)):
